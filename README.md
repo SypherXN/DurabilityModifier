@@ -55,9 +55,11 @@ For each armor piece:
    - the multipliers of every matching config rule.
    Multipliers stack multiplicatively.
 5. Apply `floor` (minimum value before rounding).
-6. Round probabilistically: `0.25` becomes `1` with 25% chance and `0` otherwise. The value
+6. Re-apply the cap as a hard ceiling, so a multiplier above 1 cannot exceed
+   `max-loss-per-hit` (a floor above the cap is also overruled by the cap).
+7. Round probabilistically: `0.25` becomes `1` with 25% chance and `0` otherwise. The value
    is never floored to 0 by the rounding itself.
-7. `event.setDamage(result)`.
+8. `event.setDamage(result)`.
 
 `skip-chance` is evaluated before the compute order, per piece: with that probability the
 event's damage is set to `0` (no wear on that piece for that hit).

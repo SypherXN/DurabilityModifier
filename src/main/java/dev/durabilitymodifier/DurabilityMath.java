@@ -17,6 +17,7 @@ public final class DurabilityMath {
      *     <li>global multiplier</li>
      *     <li>item multiplier (PDC and config rules already multiplied together)</li>
      *     <li>floor</li>
+     *     <li>the cap again, as a hard ceiling, so multipliers above 1 cannot exceed it</li>
      * </ol>
      * Rounding happens separately in {@link #probabilisticRound(double, double)}.
      */
@@ -30,7 +31,13 @@ public final class DurabilityMath {
         }
         result *= Math.max(0, globalMultiplier);
         result *= Math.max(0, itemMultiplier);
-        return Math.max(result, Math.max(0, floor));
+        result = Math.max(result, Math.max(0, floor));
+        if (cap > 0) {
+            // Re-apply the cap as a hard ceiling: a multiplier above 1 must not
+            // be able to exceed max-loss-per-hit.
+            result = Math.min(result, cap);
+        }
+        return result;
     }
 
     /**

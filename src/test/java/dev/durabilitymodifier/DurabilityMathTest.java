@@ -34,6 +34,15 @@ class DurabilityMathTest {
     }
 
     @Test
+    void capIsAHardCeilingAfterTheMultipliers() {
+        // multiplier above 1 must not push the result past the cap
+        assertEquals(1.0, DurabilityMath.scale(1, 1, 2.0, 1.0, 0), DELTA);
+        assertEquals(1.0, DurabilityMath.scale(4, 1, 0.5, 4.0, 0), DELTA);
+        // a floor above the cap is also overruled by the cap
+        assertEquals(1.0, DurabilityMath.scale(1, 1, 1.0, 1.0, 5.0), DELTA);
+    }
+
+    @Test
     void negativeAndZeroDamageScaleToZero() {
         assertEquals(0, DurabilityMath.scale(0, 1, 0.5, 1.0, 1.0), DELTA);
         assertEquals(0, DurabilityMath.scale(-5, 1, 0.5, 1.0, 0), DELTA);

@@ -8,8 +8,8 @@
 # per-hit total to clamp across pieces.
 
 # Maximum durability damage one armor piece may take from a single event.
-# The cap is applied BEFORE the multipliers, exactly as in the documented
-# compute order. 0 or a negative value disables the cap.
+# Applied before the multipliers, and re-applied afterwards as a hard ceiling
+# so a multiplier above 1 cannot exceed it. 0 or a negative value disables it.
 max-loss-per-hit: 1
 
 # Global multiplier applied after the cap. 0.5 halves incoming wear.
