@@ -9,7 +9,9 @@
 
 # Maximum durability damage one armor piece may take from a single event.
 # Applied before the multipliers, and re-applied afterwards as a hard ceiling
-# so a multiplier above 1 cannot exceed it. 0 or a negative value disables it.
+# so multipliers and the floor cannot exceed it. -1 disables this cap (other
+# negative values also disable it); 0 prevents wear. The smallest enabled cap
+# across this setting, matching rules, and the item's PDC tag wins.
 max-loss-per-hit: 1
 
 # Global multiplier applied after the cap. 0.5 halves incoming wear.
@@ -17,7 +19,7 @@ multiplier: 0.5
 
 # Minimum result (in durability points) after all multipliers, before
 # probabilistic rounding. 0.0 means "no floor". A floor of e.g. 0.25 keeps the
-# probabilistic rounding from turning everything into 0.
+# probabilistic rounding from turning everything into 0, unless a cap is lower.
 floor: 0.0
 
 # Chance (0.0 - 1.0) that an event's durability loss is skipped entirely
@@ -27,7 +29,7 @@ skip-chance: 0.0
 # Skip elytra even though it occupies the chest armor slot.
 skip-elytra: true
 
-# Skip shields (shields are never in armor slots, but this is explicit).
+# Explicit shield skip; shields are never eligible even when this is false.
 skip-shields: true
 
 # Config rules let you target items whose PDC tag was lost or never set, e.g.
@@ -41,7 +43,8 @@ skip-shields: true
 #   name-contains      substring that must appear in the display name
 #   custom-model-data  exact custom model data value
 #   multiplier         required, multiplied into the item multiplier
-#   max-loss           optional per-item cap override (smallest wins)
+#   max-loss           optional per-item cap; -1 (or any negative) disables
+#                      this rule's cap, 0 prevents wear; smallest enabled wins
 rules: []
 # Example:
 # rules:
@@ -50,4 +53,5 @@ rules: []
 #   - lore-contains: "Guardian Set"
 #     multiplier: 0.25
 #   - custom-model-data: 1042
-#     multiplier: 0.0
+#     multiplier: 1.0
+#     max-loss: 0  # No wear, even with a positive floor.

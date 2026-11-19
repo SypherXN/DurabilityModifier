@@ -1,7 +1,7 @@
 # DurabilityModifier
 
 Paper plugin for **Sakura 26.2** (Paper fork, Minecraft 26.2, Java 25) that caps and scales
-armor durability loss, with per-item overrides for custom armor sets.
+armor durability loss, with per-item settings for custom armor sets.
 
 Vanilla charges `max(1, floor(damage / 4))` durability per armor piece per hit. On a PvP
 factions server where Crazy Enchantments inflates damage numbers, that wears armor out far
@@ -35,8 +35,9 @@ every Paper-derived fork, including Sakura.
 ## Core behaviour
 
 - Listens to `PlayerItemDamageEvent` only.
-- Acts only on armor **in the four armor slots**. Item damage to held tools, weapons and
-  offhand items is ignored.
+- Matches damaged armor against the four equipped armor slots by material, slot type, and
+  item metadata. The event does not identify the source slot, so a matching copy outside
+  the armor slots can also be classified as equipped.
 - Elytra (`skip-elytra`) and shields (`skip-shields`) are skipped by default.
 - Vanilla fires the event once per damaged piece, so one hit can produce up to four events.
   Each piece is computed independently; there is no attempt to clamp a per-hit total.
@@ -48,23 +49,32 @@ every Paper-derived fork, including Sakura.
 For each armor piece:
 
 1. Start from `event.getDamage()`.
-2. Cap it at `max-loss-per-hit` (or the per-item cap override). `<= 0` disables the cap.
+2. Cap it at the smallest enabled cap: `max-loss-per-hit`, any matching rule's `max-loss`,
+   or the item's `durabilitymodifier:max_loss` tag. `-1` disables that source; `0` means no wear.
 3. Multiply by the global `multiplier`.
 4. Multiply by the item multiplier. The item multiplier is the product of:
    - `durabilitymodifier:multiplier` from the item's PDC (if present), and
    - the multipliers of every matching config rule.
    Multipliers stack multiplicatively.
 5. Apply `floor` (minimum value before rounding).
-6. Re-apply the cap as a hard ceiling, so a multiplier above 1 cannot exceed
-   `max-loss-per-hit` (a floor above the cap is also overruled by the cap).
-7. Round probabilistically: `0.25` becomes `1` with 25% chance and `0` otherwise. The value
-   is never floored to 0 by the rounding itself.
+6. Re-apply the same cap as a hard ceiling, even if a multiplier or the floor would exceed it.
+7. Round probabilistically: `0.25` becomes `1` with 25% chance and `0` otherwise.
 8. `event.setDamage(result)`.
 
 `skip-chance` is evaluated before the compute order, per piece: with that probability the
 event's damage is set to `0` (no wear on that piece for that hit).
 
 Defaults: `max-loss-per-hit: 1`, `multiplier: 0.5`, `skip-chance: 0.0`, `floor: 0.0`.
+
+`max-loss-per-hit` is the server-wide ceiling **per piece**, not a shared budget across a
+player's armor. A rule's `max-loss` applies only to items matching that rule. With a global
+cap of `3` and a matching rule cap of `1`, the matching piece can lose at most `1`; a rule
+cap of `5` cannot raise the global cap of `3`.
+
+Upgrading: if you previously used `0` to disable a cap, change it to `-1` in the config.
+For an item already tagged with a cap of `0`, hold it and run
+`/durabilitymodifier tag <multiplier> -1`, using its existing multiplier. A negative cap
+disables only that source; any other enabled caps still apply.
 
 ## `PlayerItemDamageEvent` and Unbreaking (verified against 26.2)
 
@@ -85,12 +95,9 @@ PRE-Unbreaking.**
 
 Consequences for this plugin:
 
-- The cap and multipliers act on the amount that would actually be applied to the item after
-  Unbreaking, which is exactly the wear the server sees. Scaling the pre-Unbreaking number with
-  `getOriginalDamage()` would double-count Unbreaking.
+- The cap and multipliers act on the wear remaining after Unbreaking. Starting from
+  `getOriginalDamage()` instead would discard Unbreaking's reduction for that event.
 - When Unbreaking fully absorbs a hit the event never fires, so there is nothing to modify.
-- The compute order stays the same either way; only the starting value changes, and starting
-  from the post-Unbreaking value is the sensible choice.
 
 ## PDC tags
 
@@ -100,7 +107,7 @@ item. DurabilityModifier reads them on every event, so no reload is needed after
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `durabilitymodifier:multiplier` | `DOUBLE` | Multiplied into the item multiplier. Negative values are treated as 0. |
-| `durabilitymodifier:max_loss` | `INTEGER` | Per-item cap override, applied instead of `max-loss-per-hit`. `0` or negative disables the cap for that item. |
+| `durabilitymodifier:max_loss` | `INTEGER` | Per-item cap. It can only tighten other enabled caps. `-1` disables this tag's cap; `0` means no wear. |
 
 Stamping an item in game:
 
@@ -109,7 +116,32 @@ Stamping an item in game:
 /durabilitymodifier tag 0.25 2
 ```
 
-`tag` writes to the item in the main hand.
+`tag` writes to the item in the main hand. Omitting `max_loss` removes any previous cap tag.
+
+### Setting per-piece values from another plugin
+
+Use the Bukkit API when creating or updating the actual item that will be equipped. There
+is no DurabilityModifier Java dependency and no config reload is needed:
+
+```java
+item.editMeta(meta -> {
+    var data = meta.getPersistentDataContainer();
+    data.set(new NamespacedKey("durabilitymodifier", "multiplier"),
+             PersistentDataType.DOUBLE, 0.25);
+    data.set(new NamespacedKey("durabilitymodifier", "max_loss"),
+             PersistentDataType.INTEGER, 2);
+});
+```
+
+Import `org.bukkit.NamespacedKey` and `org.bukkit.persistence.PersistentDataType`. If `item`
+is a copy, write it back to the inventory. The multiplier stacks with the global and rule
+multipliers; the cap is combined with the global and rule caps by taking the smallest.
+
+For a transient change, a plugin can also listen to `PlayerItemDamageEvent`. DurabilityModifier
+runs at `NORMAL`: use `LOW` to adjust the input or `HIGH` to adjust the final integer after
+DurabilityModifier. The plugin skips events already cancelled when its handler runs. A later
+write can override its ceiling; avoid relying on ordering among handlers at the same priority.
+The Bukkit event is not armor-specific: filter the items you intend to change.
 
 ## Config rules
 
@@ -124,7 +156,7 @@ it specifies** matches:
 | `name-contains` | Case-insensitive substring in the display name |
 | `custom-model-data` | Exact integer custom model data |
 | `multiplier` | Required; multiplied into the item multiplier |
-| `max-loss` | Optional per-item cap; when several caps apply the smallest wins |
+| `max-loss` | Optional cap for matching pieces; `-1` disables this rule's cap, `0` means no wear |
 
 All matching rules multiply together with the PDC tag. See the commented example in
 `config.yml`.
@@ -166,8 +198,8 @@ A future version would expose something like:
 public class ArmorDurabilityCalcEvent extends Event implements Cancellable {
     private final Player player;
     private final ItemStack item;
-    private final int originalDamage;   // post-Unbreaking input
-    private double result;              // scaled, pre-rounding value
+    private final int inputDamage;      // post-Unbreaking event input
+    private int result;                 // scaled and rounded result
     // getters/setters and Cancellable
 }
 ```

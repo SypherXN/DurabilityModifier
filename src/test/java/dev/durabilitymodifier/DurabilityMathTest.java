@@ -21,9 +21,26 @@ class DurabilityMathTest {
     }
 
     @Test
-    void zeroOrNegativeCapDisablesTheCap() {
-        assertEquals(2.5, DurabilityMath.scale(5, 0, 0.5, 1.0, 0), DELTA);
+    void zeroCapPreventsWearAndNegativeCapDisablesIt() {
+        assertEquals(0, DurabilityMath.scale(5, 0, 0.5, 1.0, 3), DELTA);
         assertEquals(2.5, DurabilityMath.scale(5, -1, 0.5, 1.0, 0), DELTA);
+        assertEquals(2.5, DurabilityMath.scale(5, -2, 0.5, 1.0, 0), DELTA);
+    }
+
+    @Test
+    void smallestEnabledCapWinsAcrossSources() {
+        int cap = DurabilityMath.smallestCap(-1, 5); // global
+        cap = DurabilityMath.smallestCap(cap, 3); // PDC
+        cap = DurabilityMath.smallestCap(cap, -1); // disabled rule
+        cap = DurabilityMath.smallestCap(cap, 4); // matching rule
+        assertEquals(3, cap);
+        cap = DurabilityMath.smallestCap(cap, 0); // another matching rule
+        assertEquals(0, cap);
+        assertEquals(0, DurabilityMath.probabilisticRound(DurabilityMath.scale(8, cap, 1, 1, 2), 0));
+        assertEquals(2, DurabilityMath.smallestCap(2, 5));
+        assertEquals(2, DurabilityMath.smallestCap(-1, 2));
+        assertEquals(-1, DurabilityMath.smallestCap(-2, null));
+        assertEquals(-1, DurabilityMath.smallestCap(-1, -2));
     }
 
     @Test
@@ -60,6 +77,7 @@ class DurabilityMathTest {
         assertEquals(3, DurabilityMath.probabilisticRound(3.0, 0.99));
         assertEquals(0, DurabilityMath.probabilisticRound(0, 0.0));
         assertEquals(0, DurabilityMath.probabilisticRound(-1, 0.0));
+        assertEquals(Integer.MAX_VALUE, DurabilityMath.probabilisticRound(Integer.MAX_VALUE + 0.5, 0.0));
     }
 
     @Test

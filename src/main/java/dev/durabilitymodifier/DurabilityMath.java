@@ -13,7 +13,7 @@ public final class DurabilityMath {
      * Applies the configured compute order:
      * <ol>
      *     <li>start from the event's damage</li>
-     *     <li>per-hit cap ({@code cap <= 0} disables it)</li>
+     *     <li>per-hit cap (negative disables it; zero prevents wear)</li>
      *     <li>global multiplier</li>
      *     <li>item multiplier (PDC and config rules already multiplied together)</li>
      *     <li>floor</li>
@@ -26,18 +26,25 @@ public final class DurabilityMath {
             return 0;
         }
         double result = incoming;
-        if (cap > 0) {
+        if (cap >= 0) {
             result = Math.min(result, cap);
         }
         result *= Math.max(0, globalMultiplier);
         result *= Math.max(0, itemMultiplier);
         result = Math.max(result, Math.max(0, floor));
-        if (cap > 0) {
+        if (cap >= 0) {
             // Re-apply the cap as a hard ceiling: a multiplier above 1 must not
             // be able to exceed max-loss-per-hit.
             result = Math.min(result, cap);
         }
         return result;
+    }
+
+    static int smallestCap(int current, Integer candidate) {
+        if (candidate == null || candidate < 0) {
+            return current < 0 ? -1 : current;
+        }
+        return current < 0 ? candidate : Math.min(current, candidate);
     }
 
     /**
@@ -52,10 +59,7 @@ public final class DurabilityMath {
         }
         double whole = Math.floor(value);
         double fraction = value - whole;
-        int result = (int) Math.min(whole, Integer.MAX_VALUE);
-        if (roll < fraction) {
-            result++;
-        }
-        return result;
+        // Cast after rounding so oversized results saturate instead of wrapping.
+        return (int) (whole + (roll < fraction ? 1 : 0));
     }
 }

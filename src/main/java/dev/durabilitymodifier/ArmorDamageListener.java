@@ -54,7 +54,7 @@ public final class ArmorDamageListener implements Listener {
         }
 
         double itemMultiplier = 1.0;
-        Integer itemCap = null;
+        int cap = DurabilityMath.smallestCap(-1, settings.maxLossPerHit());
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             var pdc = meta.getPersistentDataContainer();
@@ -62,17 +62,16 @@ public final class ArmorDamageListener implements Listener {
             if (tagged != null) {
                 itemMultiplier *= Math.max(0, tagged);
             }
-            itemCap = pdc.get(ItemTags.MAX_LOSS, PersistentDataType.INTEGER);
+            cap = DurabilityMath.smallestCap(cap, pdc.get(ItemTags.MAX_LOSS, PersistentDataType.INTEGER));
 
             for (Rule rule : settings.rules()) {
                 if (rule.matches(item.getType(), meta)) {
                     itemMultiplier *= Math.max(0, rule.multiplier());
-                    itemCap = smallestCap(itemCap, rule.maxLoss());
+                    cap = DurabilityMath.smallestCap(cap, rule.maxLoss());
                 }
             }
         }
 
-        int cap = itemCap != null ? itemCap : settings.maxLossPerHit();
         double scaled = DurabilityMath.scale(incoming, cap, settings.multiplier(), itemMultiplier, settings.floor());
         int result = DurabilityMath.probabilisticRound(scaled, ThreadLocalRandom.current().nextDouble());
 
@@ -86,16 +85,6 @@ public final class ArmorDamageListener implements Listener {
                     + " item=" + itemMultiplier + " floor=" + settings.floor()
                     + " scaled=" + scaled + " out=" + result + " item=" + item.getType());
         }
-    }
-
-    private static Integer smallestCap(Integer current, Integer candidate) {
-        if (candidate == null) {
-            return current;
-        }
-        if (current == null) {
-            return candidate;
-        }
-        return Math.min(current, candidate);
     }
 
     private static boolean isArmorInArmorSlot(ItemStack item, Player player, Settings settings) {

@@ -101,7 +101,7 @@ public final class DurabilityCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        String cap = maxLoss == null ? "config default" : String.valueOf(maxLoss);
+        String cap = maxLoss == null || maxLoss < 0 ? "no item cap" : String.valueOf(maxLoss);
         player.sendMessage(Component.text("Tagged " + held.getType() + " with multiplier " + multiplier + " (max loss: " + cap + ").",
                 NamedTextColor.GREEN));
     }
@@ -111,6 +111,7 @@ public final class DurabilityCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(Component.text("/" + label + " reload", NamedTextColor.WHITE));
         sender.sendMessage(Component.text("/" + label + " debug", NamedTextColor.WHITE));
         sender.sendMessage(Component.text("/" + label + " tag <multiplier> [max_loss]", NamedTextColor.WHITE));
+        sender.sendMessage(Component.text("max_loss: -1 disables the item cap; 0 prevents wear.", NamedTextColor.GRAY));
     }
 
     @Override
