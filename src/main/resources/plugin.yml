@@ -1,0 +1,17 @@
+name: DurabilityModifier
+version: '${version}'
+main: dev.durabilitymodifier.DurabilityModifierPlugin
+api-version: '26.2'
+description: Caps and scales armor durability loss, with item-level overrides.
+authors: [DurabilityModifier]
+
+commands:
+  durabilitymodifier:
+    description: DurabilityModifier admin commands.
+    usage: /durabilitymodifier <reload|debug|tag <multiplier> [max_loss]>
+    permission: durabilitymodifier.admin
+
+permissions:
+  durabilitymodifier.admin:
+    description: Allows reloading, debugging and tagging items.
+    default: op

@@ -1,0 +1,134 @@
+package dev.durabilitymodifier;
+
+import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerItemDamageEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+
+/**
+ * Applies the configured scaling to armor durability damage.
+ *
+ * <p>Vanilla fires {@link PlayerItemDamageEvent} once per damaged item, so a hit
+ * on a full armor set produces up to four independent events. Each piece is
+ * scaled on its own; there is deliberately no per-hit total clamping.</p>
+ */
+public final class ArmorDamageListener implements Listener {
+
+    private final DurabilityModifierPlugin plugin;
+
+    public ArmorDamageListener(DurabilityModifierPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPlayerItemDamage(PlayerItemDamageEvent event) {
+        Player player = event.getPlayer();
+        ItemStack item = event.getItem();
+        int incoming = event.getDamage();
+        if (incoming <= 0 || item == null || item.getType().isAir()) {
+            return;
+        }
+
+        // Creative players never reach this event (processDurabilityChange returns 0
+        // for hasInfiniteMaterials), but guard anyway in case another plugin forces it.
+        GameMode mode = player.getGameMode();
+        if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
+            return;
+        }
+
+        Settings settings = this.plugin.settings();
+        if (!isArmorInArmorSlot(item, player, settings)) {
+            return;
+        }
+
+        if (settings.skipChance() > 0 && ThreadLocalRandom.current().nextDouble() < settings.skipChance()) {
+            event.setDamage(0);
+            debug(player, "skip-chance hit for " + item.getType() + ", incoming=" + incoming + " -> 0");
+            return;
+        }
+
+        double itemMultiplier = 1.0;
+        Integer itemCap = null;
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            var pdc = meta.getPersistentDataContainer();
+            Double tagged = pdc.get(ItemTags.MULTIPLIER, PersistentDataType.DOUBLE);
+            if (tagged != null) {
+                itemMultiplier *= Math.max(0, tagged);
+            }
+            itemCap = pdc.get(ItemTags.MAX_LOSS, PersistentDataType.INTEGER);
+
+            for (Rule rule : settings.rules()) {
+                if (rule.matches(item.getType(), meta)) {
+                    itemMultiplier *= Math.max(0, rule.multiplier());
+                    itemCap = smallestCap(itemCap, rule.maxLoss());
+                }
+            }
+        }
+
+        int cap = itemCap != null ? itemCap : settings.maxLossPerHit();
+        double scaled = DurabilityMath.scale(incoming, cap, settings.multiplier(), itemMultiplier, settings.floor());
+        int result = DurabilityMath.probabilisticRound(scaled, ThreadLocalRandom.current().nextDouble());
+
+        // Extension point: a cancellable ArmorDurabilityCalcEvent would be fired
+        // here, after `result` is computed and before it is applied, so other
+        // plugins can adjust it in Java. Deliberately not implemented yet; see README.
+        event.setDamage(result);
+
+        if (this.plugin.isDebug(player)) {
+            debug(player, "in=" + incoming + " cap=" + cap + " global=" + settings.multiplier()
+                    + " item=" + itemMultiplier + " floor=" + settings.floor()
+                    + " scaled=" + scaled + " out=" + result + " item=" + item.getType());
+        }
+    }
+
+    private static Integer smallestCap(Integer current, Integer candidate) {
+        if (candidate == null) {
+            return current;
+        }
+        if (current == null) {
+            return candidate;
+        }
+        return Math.min(current, candidate);
+    }
+
+    private static boolean isArmorInArmorSlot(ItemStack item, Player player, Settings settings) {
+        Material type = item.getType();
+        if (settings.skipShields() && type == Material.SHIELD) {
+            return false;
+        }
+        if (settings.skipElytra() && type == Material.ELYTRA) {
+            return false;
+        }
+        if (!isArmorType(type)) {
+            return false;
+        }
+        for (ItemStack armor : player.getInventory().getArmorContents()) {
+            if (armor != null && armor.isSimilar(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isArmorType(Material type) {
+        if (type == Material.ELYTRA || type == Material.TURTLE_HELMET) {
+            return true;
+        }
+        String name = type.name();
+        return name.endsWith("_HELMET") || name.endsWith("_CHESTPLATE")
+                || name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS");
+    }
+
+    private void debug(Player player, String message) {
+        if (this.plugin.isDebug(player)) {
+            this.plugin.getLogger().info("[debug] " + player.getName() + ": " + message);
+        }
+    }
+}
