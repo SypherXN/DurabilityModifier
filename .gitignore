@@ -4,6 +4,7 @@ build/
 *.iml
 out/
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 
 /opencode-usage.json
 
