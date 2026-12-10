@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import org.bukkit.Material;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -55,10 +56,12 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
             return new ReloadResult(false, 0, 0, ex.getMessage());
         }
 
+        Consumer<String> warn = getLogger()::warning;
         List<Rule> rules = new ArrayList<>();
         int skippedRules = 0;
-        for (Map<?, ?> raw : config.getMapList("rules")) {
-            Rule rule = parseRule(raw);
+        List<Map<?, ?>> rawRules = config.getMapList("rules");
+        for (int i = 0; i < rawRules.size(); i++) {
+            Rule rule = parseRule(rawRules.get(i), i, warn);
             if (rule != null) {
                 rules.add(rule);
             } else {
@@ -66,10 +69,10 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
             }
         }
         this.settings = new Settings(
-                config.getInt("max-loss-per-hit", 1),
-                clamp(config.getDouble("multiplier", 0.5)),
-                Math.max(0, config.getDouble("floor", 0.0)),
-                Math.min(1, Math.max(0, config.getDouble("skip-chance", 0.0))),
+                ConfigParsers.parseFiniteInt(config.get("max-loss-per-hit"), 1, "max-loss-per-hit", warn),
+                clamp(ConfigParsers.parseFiniteDouble(config.get("multiplier"), 0.5, "multiplier", warn)),
+                Math.max(0.0, ConfigParsers.parseFiniteDouble(config.get("floor"), 0.0, "floor", warn)),
+                ConfigParsers.parseSkipChance(config.get("skip-chance"), 0.0, "skip-chance", warn),
                 config.getBoolean("skip-elytra", true),
                 config.getBoolean("skip-shields", true),
                 List.copyOf(rules)
@@ -77,10 +80,10 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
         return new ReloadResult(true, rules.size(), skippedRules, null);
     }
 
-    private Rule parseRule(Map<?, ?> raw) {
-        Object multiplier = raw.get("multiplier");
-        if (!(multiplier instanceof Number number)) {
-            getLogger().warning("Skipping rule without a numeric 'multiplier': " + raw);
+    private Rule parseRule(Map<?, ?> raw, int index, Consumer<String> warn) {
+        String prefix = "rules[" + index + "]";
+        Double multiplier = ConfigParsers.parseRequiredFiniteDouble(raw.get("multiplier"), prefix + ".multiplier", warn);
+        if (multiplier == null) {
             return null;
         }
 
@@ -97,13 +100,13 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
         String lore = raw.get("lore-contains") instanceof String s ? s : null;
         String name = raw.get("name-contains") instanceof String s ? s : null;
         Integer modelData = raw.get("custom-model-data") instanceof Number n ? n.intValue() : null;
-        Integer maxLoss = raw.get("max-loss") instanceof Number n ? n.intValue() : null;
+        Integer maxLoss = ConfigParsers.parseOptionalFiniteInt(raw.get("max-loss"), prefix + ".max-loss", warn);
 
         if (material == null && lore == null && name == null && modelData == null) {
             getLogger().warning("Skipping rule without any match condition (material, lore-contains, name-contains, custom-model-data).");
             return null;
         }
-        return new Rule(material, lore, name, modelData, clamp(number.doubleValue()), maxLoss);
+        return new Rule(material, lore, name, modelData, clamp(multiplier), maxLoss);
     }
 
     private static double clamp(double value) {
