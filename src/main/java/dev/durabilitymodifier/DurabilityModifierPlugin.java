@@ -59,13 +59,26 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
         Consumer<String> warn = getLogger()::warning;
         List<Rule> rules = new ArrayList<>();
         int skippedRules = 0;
-        List<Map<?, ?>> rawRules = config.getMapList("rules");
-        for (int i = 0; i < rawRules.size(); i++) {
-            Rule rule = parseRule(rawRules.get(i), i, warn);
-            if (rule != null) {
-                rules.add(rule);
-            } else {
+        if (config.get("rules") != null) {
+            List<?> rawList = config.getList("rules");
+            if (rawList == null) {
+                warn.accept("Invalid 'rules' section (expected a list); ignoring rules.");
                 skippedRules++;
+            } else {
+                for (int i = 0; i < rawList.size(); i++) {
+                    Object entry = rawList.get(i);
+                    if (!(entry instanceof Map<?, ?> map)) {
+                        warn.accept("Skipping rules[" + i + "] (expected a map).");
+                        skippedRules++;
+                        continue;
+                    }
+                    Rule rule = parseRule(map, i, warn);
+                    if (rule != null) {
+                        rules.add(rule);
+                    } else {
+                        skippedRules++;
+                    }
+                }
             }
         }
         this.settings = new Settings(
@@ -90,20 +103,46 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
         Material material = null;
         Object materialValue = raw.get("material");
         if (materialValue != null) {
-            material = Material.matchMaterial(String.valueOf(materialValue));
+            if (materialValue instanceof String matName && !matName.isBlank()) {
+                material = Material.matchMaterial(matName);
+            }
             if (material == null) {
-                getLogger().warning("Skipping rule with unknown material '" + materialValue + "'.");
+                warn.accept("Skipping " + prefix + ": unknown or invalid material '" + materialValue + "'.");
                 return null;
             }
         }
 
-        String lore = raw.get("lore-contains") instanceof String s ? s : null;
-        String name = raw.get("name-contains") instanceof String s ? s : null;
-        Integer modelData = raw.get("custom-model-data") instanceof Number n ? n.intValue() : null;
+        String lore = null;
+        Object loreValue = raw.get("lore-contains");
+        if (loreValue != null) {
+            lore = ConfigParsers.parseNonBlankString(loreValue, prefix + ".lore-contains", warn);
+            if (lore == null) {
+                return null;
+            }
+        }
+
+        String name = null;
+        Object nameValue = raw.get("name-contains");
+        if (nameValue != null) {
+            name = ConfigParsers.parseNonBlankString(nameValue, prefix + ".name-contains", warn);
+            if (name == null) {
+                return null;
+            }
+        }
+
+        Integer modelData = null;
+        Object modelDataValue = raw.get("custom-model-data");
+        if (modelDataValue != null) {
+            modelData = ConfigParsers.parseRequiredFiniteInt(modelDataValue, prefix + ".custom-model-data", warn);
+            if (modelData == null) {
+                return null;
+            }
+        }
+
         Integer maxLoss = ConfigParsers.parseOptionalFiniteInt(raw.get("max-loss"), prefix + ".max-loss", warn);
 
         if (material == null && lore == null && name == null && modelData == null) {
-            getLogger().warning("Skipping rule without any match condition (material, lore-contains, name-contains, custom-model-data).");
+            warn.accept("Skipping " + prefix + " without any match condition (material, lore-contains, name-contains, custom-model-data).");
             return null;
         }
         return new Rule(material, lore, name, modelData, clamp(multiplier), maxLoss);
@@ -124,9 +163,5 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
             return true;
         }
         return false;
-    }
-
-    public String ruleSummary() {
-        return this.settings.rules().size() + " rule(s)";
     }
 }

@@ -20,7 +20,7 @@ damage using a cap, a global multiplier, and optional per-item multipliers.
 ```
 
 The jar is written to `build/libs/DurabilityModifier-1.0.0.jar`. Unit tests run as part of
-`build` and cover the compute order and probabilistic rounding without needing a server.
+`build` and cover the compute order, probabilistic rounding, and config parsing without needing a server.
 
 ## Install
 
@@ -40,7 +40,8 @@ every Paper-derived fork, including Sakura.
   the four equipped armor slots. The event does not identify the source slot, so an identical
   copy outside the armor slots can also be classified as equipped, while `CARVED_PUMPKIN` and
   data-driven equippable items on non-armor materials are not scaled.
-- Elytra (`skip-elytra`) and shields (`skip-shields`) are skipped by default.
+- Elytra are skipped by default (`skip-elytra`), and shields are never eligible (`skip-shields`
+  has no effect).
 - Vanilla fires the event once per damaged piece, so one hit can produce up to four events.
   Each piece is computed independently; there is no attempt to clamp a per-hit total.
 - Creative and spectator players are ignored, and events with non-positive damage are
@@ -175,7 +176,8 @@ Permission: `durabilitymodifier.admin` (default `op`).
 
 If `config.yml` fails to load or parse during `/durabilitymodifier reload`, the previous
 settings are kept, the error is logged, and the sender receives a failure message (or a
-warning with the skipped-rule count if any rules were invalid).
+warning with the skipped-rule count if any rules were invalid). On server startup, a broken
+`config.yml` logs a warning and falls back to default settings.
 
 ## Compatibility notes
 

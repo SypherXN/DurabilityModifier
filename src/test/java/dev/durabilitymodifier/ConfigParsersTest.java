@@ -33,10 +33,12 @@ class ConfigParsersTest {
     void parseFiniteIntRejectsInvalidValuesAndFallsBack() {
         List<String> warnings = new ArrayList<>();
         assertEquals(3, ConfigParsers.parseFiniteInt(3, 1, "max-loss-per-hit", warnings::add));
+        assertEquals(2, ConfigParsers.parseFiniteInt(2.0, 1, "max-loss-per-hit", warnings::add));
+        assertEquals(-1, ConfigParsers.parseFiniteInt(-1, 1, "max-loss-per-hit", warnings::add));
         assertEquals(1, ConfigParsers.parseFiniteInt(null, 1, "max-loss-per-hit", warnings::add));
         assertTrue(warnings.isEmpty());
 
-        for (Object bad : List.of("oops", Double.NaN, Double.POSITIVE_INFINITY)) {
+        for (Object bad : List.of("oops", Double.NaN, Double.POSITIVE_INFINITY, 0.5, 1.5, 999999999999L)) {
             warnings.clear();
             assertEquals(1, ConfigParsers.parseFiniteInt(bad, 1, "max-loss-per-hit", warnings::add));
             assertEquals(1, warnings.size());
@@ -63,14 +65,29 @@ class ConfigParsersTest {
         assertEquals(0.75, ConfigParsers.parseRequiredFiniteDouble(0.75, "rules[0].multiplier", warnings::add));
         assertNull(ConfigParsers.parseOptionalFiniteInt(null, "rules[0].max-loss", warnings::add));
         assertEquals(2, ConfigParsers.parseOptionalFiniteInt(2, "rules[0].max-loss", warnings::add));
+        assertEquals(2, ConfigParsers.parseOptionalFiniteInt(2.0, "rules[0].max-loss", warnings::add));
+        assertEquals(-1, ConfigParsers.parseOptionalFiniteInt(-1, "rules[0].max-loss", warnings::add));
+        assertEquals(1042, ConfigParsers.parseRequiredFiniteInt(1042, "rules[0].custom-model-data", warnings::add));
+        assertEquals(2, ConfigParsers.parseRequiredFiniteInt(2.0, "rules[0].custom-model-data", warnings::add));
+        assertEquals("Guardian Set", ConfigParsers.parseNonBlankString("Guardian Set", "rules[0].lore-contains", warnings::add));
         assertTrue(warnings.isEmpty());
 
         assertNull(ConfigParsers.parseRequiredFiniteDouble("bad", "rules[0].multiplier", warnings::add));
         assertNull(ConfigParsers.parseRequiredFiniteDouble(Double.POSITIVE_INFINITY, "rules[1].multiplier", warnings::add));
-        assertNull(ConfigParsers.parseOptionalFiniteInt(Double.NaN, "rules[2].max-loss", warnings::add));
-        assertEquals(3, warnings.size());
+        for (Object badInt : List.of(Double.NaN, 0.5, 1.5, 999999999999L)) {
+            assertNull(ConfigParsers.parseOptionalFiniteInt(badInt, "rules[2].max-loss", warnings::add));
+        }
+        for (Object badModel : List.of("1042", 1.5, Double.NaN, 999999999999L)) {
+            assertNull(ConfigParsers.parseRequiredFiniteInt(badModel, "rules[3].custom-model-data", warnings::add));
+        }
+        for (Object badText : List.of(123, "", "   ")) {
+            assertNull(ConfigParsers.parseNonBlankString(badText, "rules[4].name-contains", warnings::add));
+        }
+        assertEquals(13, warnings.size());
         assertTrue(warnings.get(0).contains("rules[0].multiplier"));
         assertTrue(warnings.get(1).contains("rules[1].multiplier"));
         assertTrue(warnings.get(2).contains("rules[2].max-loss"));
+        assertTrue(warnings.get(6).contains("rules[3].custom-model-data"));
+        assertTrue(warnings.get(10).contains("rules[4].name-contains"));
     }
 }
