@@ -35,9 +35,11 @@ every Paper-derived fork, including Sakura.
 ## Core behaviour
 
 - Listens to `PlayerItemDamageEvent` only.
-- Matches damaged armor against the four equipped armor slots by material, slot type, and
-  item metadata. The event does not identify the source slot, so a matching copy outside
-  the armor slots can also be classified as equipped.
+- Matches damaged armor by material name (`_HELMET`, `_CHESTPLATE`, `_LEGGINGS`, `_BOOTS`,
+  `TURTLE_HELMET`, and `ELYTRA` when `skip-elytra` is false) plus an `isSimilar` check against
+  the four equipped armor slots. The event does not identify the source slot, so an identical
+  copy outside the armor slots can also be classified as equipped, while `CARVED_PUMPKIN` and
+  data-driven equippable items on non-armor materials are not scaled.
 - Elytra (`skip-elytra`) and shields (`skip-shields`) are skipped by default.
 - Vanilla fires the event once per damaged piece, so one hit can produce up to four events.
   Each piece is computed independently; there is no attempt to clamp a per-hit total.
@@ -170,6 +172,10 @@ All matching rules multiply together with the PDC tag. See the commented example
 | `/durabilitymodifier tag <multiplier> [max_loss]` | Stamp the PDC tag onto the held item |
 
 Permission: `durabilitymodifier.admin` (default `op`).
+
+If `config.yml` fails to load or parse during `/durabilitymodifier reload`, the previous
+settings are kept, the error is logged, and the sender receives a failure message (or a
+warning with the skipped-rule count if any rules were invalid).
 
 ## Compatibility notes
 
