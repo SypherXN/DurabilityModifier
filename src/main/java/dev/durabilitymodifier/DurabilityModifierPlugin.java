@@ -1,16 +1,24 @@
 package dev.durabilitymodifier;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
+import java.util.logging.Level;
 import org.bukkit.Material;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class DurabilityModifierPlugin extends JavaPlugin {
+
+    public record ReloadResult(boolean success, int loadedRules, int skippedRules, String errorMessage) {
+    }
 
     private final Set<UUID> debugPlayers = ConcurrentHashMap.newKeySet();
     private volatile Settings settings;
@@ -18,7 +26,11 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        reloadSettings();
+        ReloadResult result = reloadSettings();
+        if (!result.success()) {
+            getLogger().warning("Falling back to default settings because config.yml failed to load.");
+            this.settings = Settings.defaults();
+        }
 
         getServer().getPluginManager().registerEvents(new ArmorDamageListener(this), this);
         DurabilityCommand command = new DurabilityCommand(this);
@@ -33,14 +45,24 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
         return this.settings;
     }
 
-    public void reloadSettings() {
-        reloadConfig();
-        var config = getConfig();
+    public ReloadResult reloadSettings() {
+        File configFile = new File(getDataFolder(), "config.yml");
+        YamlConfiguration config = new YamlConfiguration();
+        try {
+            config.load(configFile);
+        } catch (IOException | InvalidConfigurationException | IllegalArgumentException ex) {
+            getLogger().log(Level.WARNING, "Failed to load config.yml: " + ex.getMessage(), ex);
+            return new ReloadResult(false, 0, 0, ex.getMessage());
+        }
+
         List<Rule> rules = new ArrayList<>();
+        int skippedRules = 0;
         for (Map<?, ?> raw : config.getMapList("rules")) {
             Rule rule = parseRule(raw);
             if (rule != null) {
                 rules.add(rule);
+            } else {
+                skippedRules++;
             }
         }
         this.settings = new Settings(
@@ -52,6 +74,7 @@ public final class DurabilityModifierPlugin extends JavaPlugin {
                 config.getBoolean("skip-shields", true),
                 List.copyOf(rules)
         );
+        return new ReloadResult(true, rules.size(), skippedRules, null);
     }
 
     private Rule parseRule(Map<?, ?> raw) {

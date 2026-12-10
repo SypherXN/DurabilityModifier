@@ -34,8 +34,21 @@ public final class DurabilityCommand implements CommandExecutor, TabCompleter {
 
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "reload" -> {
-                this.plugin.reloadSettings();
-                sender.sendMessage(Component.text("DurabilityModifier reloaded (" + this.plugin.ruleSummary() + ").", NamedTextColor.GREEN));
+                var result = this.plugin.reloadSettings();
+                if (!result.success()) {
+                    sender.sendMessage(Component.text(
+                            "Failed to reload config.yml (kept previous settings): " + result.errorMessage(),
+                            NamedTextColor.RED));
+                } else if (result.skippedRules() > 0) {
+                    sender.sendMessage(Component.text(
+                            "DurabilityModifier reloaded (" + result.loadedRules() + " rule(s), "
+                                    + result.skippedRules() + " skipped; see console).",
+                            NamedTextColor.YELLOW));
+                } else {
+                    sender.sendMessage(Component.text(
+                            "DurabilityModifier reloaded (" + result.loadedRules() + " rule(s)).",
+                            NamedTextColor.GREEN));
+                }
             }
             case "debug" -> toggleDebug(sender);
             case "tag" -> tag(sender, args);
